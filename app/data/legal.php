@@ -8,7 +8,7 @@ declare(strict_types=1);
 return [
     'privacy' => [
         'title' => 'Privacy policy',
-        'updated' => '9 November 2026',
+        'updated' => '4 December 2026',
         'body' => <<<'HTML'
 <p>This policy explains what information atwebtech collects, why it is collected, how it is used, how long it is kept, and how you can delete it. It covers the website at https://atwebtech.us/, the waitlist, the contact form, a workspace account, and a YouTube channel you choose to connect.</p>
 <p><strong>Who we are:</strong> atwebtech.us is operated by atwebtech, 3672 S 16th Ave, Tucson, AZ 85713, US. You can email <a href="mailto:info@atwebtech.us">info@atwebtech.us</a> or use the <a href="/contact">contact form</a>.</p>
@@ -26,8 +26,30 @@ return [
   <li>The channel’s name, picture, and channel id, so we can show that channel in your workspace.</li>
   <li>Permission to upload a video you scheduled, using the video file, title, and description you provided, at the time you chose.</li>
   <li>An access token and a refresh token from Google. These are encrypted before they are stored, and they are used only to keep that connection working.</li>
+  <li>Only if you turn on Insights for YouTube: read-only YouTube Analytics data (views, watch time, likes, comments, and shares for your videos), so we can show your results in your workspace.</li>
+  <li>Only if you turn on the Community inbox for YouTube: the comments on your videos, and permission to post a reply that you write and send from the inbox.</li>
 </ul>
-<p>atwebtech does not read your Gmail, Google Drive, contacts, or YouTube analytics. It does not delete your videos, reply to comments, or change your channel settings. It does not use Google user data for advertising, and it does not sell Google user data.</p>
+<p>atwebtech does not read your Gmail, Google Drive, or contacts. It does not delete your videos or change your channel settings, and it posts a comment reply only when you send one. It does not use Google user data for advertising, it does not use it to train AI or machine-learning models, and it does not sell Google user data.</p>
+<h3>How we share Google user data</h3>
+<p>We do not sell, rent, or trade Google user data, and we do not share it with advertisers, data brokers, or AI model providers. Google user data is shared, transferred, or disclosed only in these cases:</p>
+<ul>
+  <li><strong>Back to Google:</strong> when atwebtech uploads a video you scheduled or posts a reply you wrote, the content you provided is sent to YouTube through Google’s APIs. This is the action you asked for.</li>
+  <li><strong>Our hosting provider:</strong> InterServer, Inc. (United States) hosts the servers and database where your channel name, picture, encrypted tokens, and stats are stored. It processes this data only to run atwebtech for us and has no right to use it for anything else.</li>
+  <li><strong>People in your workspace:</strong> teammates or clients you invite to your workspace can see the connected channel and its stats, as you choose.</li>
+  <li><strong>When the law requires it:</strong> if we must comply with a valid legal process, such as a court order, or to protect the safety of people or the service. We share only what is required.</li>
+  <li><strong>If the business changes hands:</strong> in a merger or sale, Google user data would move only under this same policy, and we would tell you first.</li>
+</ul>
+<p>The Meta advertising measurement and Stripe payments described below never receive Google user data.</p>
+<h3>How we protect sensitive data</h3>
+<ul>
+  <li><strong>Encryption in transit:</strong> all traffic to atwebtech.us and between our servers and Google uses HTTPS (TLS).</li>
+  <li><strong>Encryption at rest:</strong> Google access and refresh tokens, and the tokens for every other connected network, are encrypted with authenticated encryption (libsodium XSalsa20-Poly1305) before they are written to the database. The key is kept outside the database and outside the code repository.</li>
+  <li><strong>Passwords:</strong> account passwords are stored only as a salted one-way hash.</li>
+  <li><strong>Access control:</strong> each workspace sees only its own channels and data. Only a small number of authorized staff can reach the servers, using SSH keys, and only to run and support the service.</li>
+  <li><strong>Least privilege:</strong> we request only the Google permissions a feature needs, and the optional ones only when you turn that feature on.</li>
+  <li><strong>Revocation and deletion:</strong> disconnecting a channel revokes our access with Google and deletes its stored tokens. You can also remove atwebtech’s access at any time from your <a href="https://myaccount.google.com/permissions" rel="noopener">Google Account permissions</a>.</li>
+  <li><strong>Incidents:</strong> if we learn of a breach affecting your data, we will notify you and the relevant authorities as the law requires.</li>
+</ul>
 <p>atwebtech's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <h3>Technical information</h3>
 <p>To protect the forms from abuse we store a one-way keyed hash derived from your IP address (not the address itself) and your browser's user-agent string. We also record form attempts for a short period to apply rate limits.</p>
