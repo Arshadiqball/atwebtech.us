@@ -420,7 +420,7 @@ Also for every plan:
 | `* * * * *` | `php bin/publish.php` | Recycle evergreen posts, publish due posts, then refresh network stats, competitors and the Community inbox, email due branded reports, deliver webhooks, and run automations |
 | `15 * * * *` | `php bin/feeds.php` | Check followed feeds |
 | `0 14 * * 1` | `php bin/trends.php` | Refresh the Trending list (run by GitHub Actions, `trends.yml`, no server cron needed) |
-| `* * * * *` | `/usr/local/php82/bin/php bin/publish.php` | The publisher, as a DirectAdmin cron job (set Nov 2026). Each run stamps `storage/logs/publish.heartbeat` (start) and `publish.finished` (end); the admin Posts page warns when the last run is over 5 minutes old. The earlier GitHub Actions backup was removed because GitHub ran it only every few hours. |
+| `* * * * *` | `/usr/local/php82/bin/php bin/publish.php` | The publisher, as a DirectAdmin cron job (set Nov 2026). Each run stamps `storage/logs/publish.heartbeat` (start) and `publish.finished` (end); the admin Posts page warns when the last run is over 5 minutes old. The script exits at once under PHP 8.5, because a second hidden 8.5 job on the host was dying mid-send and leaving posts stuck; set `PUBLISH_ALLOW_ANY_PHP=1` to run it locally on 8.5. The earlier GitHub Actions backup was removed because GitHub ran it only every few hours. |
 
 ## AI Assistant
 

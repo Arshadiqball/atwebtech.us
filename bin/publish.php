@@ -9,6 +9,12 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 
+// The host also runs this file from a second, hidden every-minute job with PHP 8.5, whose runs die partway
+// through a send and leave posts stuck in "publishing" (Nov-Dec 2026). Only the PHP 8.2 cron may publish.
+if (PHP_VERSION_ID >= 80500 && getenv('PUBLISH_ALLOW_ANY_PHP') !== '1') {
+    exit(0);
+}
+
 require dirname(__DIR__) . '/app/bootstrap.php';
 
 $lock = fopen(BASE_PATH . '/storage/logs/publish.lock', 'c');
