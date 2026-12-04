@@ -24,16 +24,53 @@ $org = [
     'logo' => absolute_url('/assets/img/logo-mark-512.png'),
 ];
 
+// The product itself, for search engines and AI answers: what it is, where it runs, and what it costs.
+$software = (static function (): array {
+    $offers = [];
+    foreach (data('pricing')['plans'] ?? [] as $plan) {
+        $offers[] = [
+            '@type' => 'Offer',
+            'name' => $plan['name'] . ' plan',
+            'price' => (string) $plan['rate'],
+            'priceCurrency' => 'USD',
+            'description' => (int) $plan['rate'] === 0 ? 'Free for up to 3 channels' : '$' . $plan['rate'] . ' per channel per month',
+            'url' => absolute_url('/pricing'),
+        ];
+    }
+    return [
+        '@context' => 'https://schema.org',
+        '@type' => 'SoftwareApplication',
+        'name' => 'atwebtech',
+        'applicationCategory' => 'BusinessApplication',
+        'applicationSubCategory' => 'Social media management',
+        'operatingSystem' => 'Web, iOS, Android',
+        'url' => absolute_url('/'),
+        'description' => 'Social media scheduler for small businesses, creators and agencies: plan, schedule and publish to Facebook, Instagram, Threads, LinkedIn, YouTube, Pinterest, Bluesky and Mastodon from one calendar.',
+        'offers' => $offers,
+        'publisher' => ['@type' => 'Organization', 'name' => 'atwebtech', 'url' => absolute_url('/')],
+    ];
+})();
+
+/** BreadcrumbList schema from [name, path] pairs, starting after Home. */
+function breadcrumbs(array $trail): array
+{
+    $items = [['@type' => 'ListItem', 'position' => 1, 'name' => 'Home', 'item' => absolute_url('/')]];
+    foreach (array_values($trail) as $i => [$name, $path]) {
+        $items[] = ['@type' => 'ListItem', 'position' => $i + 2, 'name' => $name, 'item' => absolute_url($path)];
+    }
+    return ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $items];
+}
+
 return [
-    ['GET', '/', static function () use ($org): void {
+    ['GET', '/', static function () use ($org, $software): void {
         $flow = $_SESSION['_oauth'] ?? null;
         if (is_array($flow) && ($flow['provider'] ?? '') === 'tiktok' && (isset($_GET['code']) || isset($_GET['error']))) {
             ChannelHandler::callback('tiktok');
         }
         View::render('home', [], [
-            'title' => 'atwebtech | Plan your social content in one workspace',
-            'description' => 'atwebtech is a social media scheduler for small businesses, creators and agencies: one calendar for eight networks, an AI assistant for drafts and one inbox for comments. Free for 3 channels.',
-            'schema' => [$org, [
+            'title' => 'atwebtech | Social media scheduler for small businesses',
+            'description' => 'Social media scheduler for small businesses, creators and agencies: one calendar for eight networks, AI drafts and one inbox for comments. Free for 3 channels.',
+            'schema' => [$org, $software, [
                 '@context' => 'https://schema.org',
                 '@type' => 'WebSite',
                 'name' => 'atwebtech',
@@ -44,7 +81,7 @@ return [
 
     ['GET', '/demo', page('demo', 'Interactive product demo | atwebtech', 'Explore interactive demonstrations of the atwebtech calendar, idea board, inbox, analytics, and AI workflow using sample data.')],
 
-    ['GET', '/features', page('features', 'Features | atwebtech', 'An overview of the atwebtech workspace: content planning, publishing, analytics, community inbox, collaboration, link in bio, and AI writing assistance.')],
+    ['GET', '/features', page('features', 'Social media scheduling features | atwebtech', 'An overview of the atwebtech workspace: content planning, publishing, analytics, community inbox, collaboration, link in bio, and AI writing assistance.')],
 
     ['GET', '/features/{slug}', static function (string $slug): void {
         $feature = data('features')[$slug] ?? null;
@@ -54,12 +91,13 @@ return [
         View::render('feature', ['feature' => $feature, 'slug' => $slug], [
             'title' => $feature['meta_title'],
             'description' => $feature['meta_description'],
+            'schema' => [breadcrumbs([['Features', '/features'], [(string) ($feature['label'] ?? $feature['meta_title']), '/features/' . $slug]])],
         ]);
     }],
 
     ['GET', '/integrations', page('integrations', 'Integrations and channel status | atwebtech', 'See which social channels atwebtech plans to support, and the current status of each integration.')],
 
-    ['GET', '/solutions', page('solutions', 'Solutions | atwebtech', 'How atwebtech is designed for creators, small businesses, agencies, and marketing teams.')],
+    ['GET', '/solutions', page('solutions', 'Social media scheduling for creators, businesses and agencies | atwebtech', 'How atwebtech is designed for creators, small businesses, agencies, and marketing teams.')],
 
     ['GET', '/solutions/{slug}', static function (string $slug): void {
         $solution = data('solutions')[$slug] ?? null;
@@ -72,7 +110,7 @@ return [
         ]);
     }],
 
-    ['GET', '/pricing', page('pricing', 'Pricing | atwebtech', 'atwebtech launch pricing: a Free plan for up to 3 channels, and Essentials and Team plans priced per channel, billed monthly or yearly.')],
+    ['GET', '/pricing', page('pricing', 'atwebtech pricing: free plan, then pay per channel', 'atwebtech pricing: free for up to 3 channels, then Essentials at $6 or Team at $12 per channel a month, billed monthly or yearly. No contract.', [], ['schema' => [$software]])],
 
     ['GET', '/resources', page('resources', 'Resources and guides | atwebtech', 'Practical, introductory guides on content calendars, adapting ideas for each channel, and choosing social metrics.')],
 
@@ -91,9 +129,10 @@ return [
                 'headline' => $article['title'],
                 'description' => $article['description'],
                 'mainEntityOfPage' => absolute_url('/resources/' . $slug),
+                'image' => absolute_url('/assets/img/og-default.png'),
                 'author' => ['@type' => 'Organization', 'name' => 'atwebtech', 'url' => absolute_url('/')],
                 'publisher' => $org,
-            ]],
+            ], breadcrumbs([['Resources', '/resources'], [$article['title'], '/resources/' . $slug]])],
         ]);
     }],
 
@@ -108,11 +147,20 @@ return [
         }
         View::render('guide', ['guide' => $guides[$at], 'number' => $at + 1, 'previous' => $guides[$at - 1] ?? null, 'next' => $guides[$at + 1] ?? null], [
             'title' => $guides[$at]['title'] . ': video guide | atwebtech', 'description' => $guides[$at]['summary'] . ' A ' . $guides[$at]['seconds'] . '-second video with ' . count($guides[$at]['steps']) . ' written steps.',
+            'schema' => [breadcrumbs([['Guide', '/guide'], [$guides[$at]['title'], '/guide/' . $slug]])],
         ]);
     }],
 
-    ['GET', '/faq', page('faq', 'Frequently asked questions | atwebtech', 'Answers about what atwebtech is, who it is for, the demo, integration status, launch updates, and how to contact the team.')],
-    ['GET', '/about', page('about', 'About | atwebtech', 'atwebtech is built to make everyday social work simpler, with a focus on clarity, organization, and honest product status.')],
+    ['GET', '/faq', page('faq', 'Frequently asked questions | atwebtech', 'Answers about what atwebtech is, who it is for, the demo, integration status, launch updates, and how to contact the team.', [], ['schema' => [[
+        '@context' => 'https://schema.org',
+        '@type' => 'FAQPage',
+        'mainEntity' => array_map(static fn (array $f): array => [
+            '@type' => 'Question',
+            'name' => $f['q'],
+            'acceptedAnswer' => ['@type' => 'Answer', 'text' => trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($f['a']), ENT_QUOTES | ENT_HTML5, 'UTF-8')))],
+        ], data('faq')),
+    ], breadcrumbs([['FAQ', '/faq']])]])],
+    ['GET', '/about', page('about', 'About atwebtech: social media scheduling for small teams', 'atwebtech is built to make everyday social work simpler, with a focus on clarity, organization, and honest product status.')],
     ['GET', '/contact', page('contact', 'Contact | atwebtech', 'Send the atwebtech team a question, feedback, or partnership enquiry.')],
     ['GET', '/join', page('join', 'Join the waitlist | atwebtech', 'Join the atwebtech waitlist for product updates and early-access news.')],
     ['GET', '/joined', page('joined', 'You are on the list | atwebtech', 'Your atwebtech waitlist signup is confirmed.', [], ['noindex' => true])],
