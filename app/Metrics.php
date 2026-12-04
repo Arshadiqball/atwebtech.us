@@ -429,8 +429,12 @@ final class Metrics
     {
         $m = [];
         if ($video && !str_contains($id, '_')) {
-            $data = self::get(self::GRAPH . '/' . rawurlencode($id) . '?' . http_build_query(['fields' => 'likes.summary(true).limit(0)', 'access_token' => $token]), null, true);
-            $m['reactions'] = $data['likes']['summary']['total_count'] ?? null;
+            try {
+                $data = self::get(self::GRAPH . '/' . rawurlencode($id) . '?' . http_build_query(['fields' => 'likes.summary(true).limit(0)', 'access_token' => $token]), null, true);
+                $m['reactions'] = $data['likes']['summary']['total_count'] ?? null;
+            } catch (MetricsPermission) {
+                $m['reactions'] = null;
+            }
             try {
                 $c = self::get(self::GRAPH . '/' . rawurlencode($id) . '?' . http_build_query(['fields' => 'comments.summary(true).limit(0)', 'access_token' => $token]), null, true);
                 $m['comments'] = $c['comments']['summary']['total_count'] ?? null;
@@ -449,11 +453,15 @@ final class Metrics
             return $m;
         }
         // Each figure needs a different Page permission, so read them separately and keep what is allowed:
-        // reactions and shares (pages_read_engagement), comments (pages_read_user_content), views (read_insights).
+        // reactions, shares and comments (pages_read_user_content), views and reach (read_insights).
         $base = self::GRAPH . '/' . rawurlencode($id);
-        $data = self::get($base . '?' . http_build_query(['fields' => 'reactions.summary(total_count).limit(0),shares', 'access_token' => $token]), null, true);
-        $m['reactions'] = $data['reactions']['summary']['total_count'] ?? null;
-        $m['shares'] = isset($data['reactions']) ? (int) ($data['shares']['count'] ?? 0) : null;
+        try {
+            $data = self::get($base . '?' . http_build_query(['fields' => 'reactions.summary(total_count).limit(0),shares', 'access_token' => $token]), null, true);
+            $m['reactions'] = $data['reactions']['summary']['total_count'] ?? null;
+            $m['shares'] = isset($data['reactions']) ? (int) ($data['shares']['count'] ?? 0) : null;
+        } catch (MetricsPermission) {
+            $m['reactions'] = $m['shares'] = null;
+        }
         try {
             $comments = self::get($base . '?' . http_build_query(['fields' => 'comments.summary(total_count).limit(0)', 'access_token' => $token]), null, true);
             $m['comments'] = $comments['comments']['summary']['total_count'] ?? null;
