@@ -1,0 +1,33 @@
+name: Publish check (one-off)
+
+# Temporary, read-only: the latest Instagram post's status and the publisher heartbeat. No ids or text.
+
+on:
+  workflow_dispatch:
+
+env:
+  DEPLOY_HOST: vda2000.is.cc
+  DEPLOY_USER: atwebtec
+  DEPLOY_PATH: domains/atwebtech.us/public_html
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 3
+    steps:
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Check
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "DEPLOY_PATH=$DEPLOY_PATH bash -s" <<'EOF'
+          cd "$DEPLOY_PATH"
+          echo "now $(date -u +%T) started: $(cat storage/logs/publish.heartbeat) finished: $(cat storage/logs/publish.finished)"
+          /usr/local/php82/bin/php -r 'require "app/bootstrap.php"; foreach (Database::connection()->query("SELECT p.status, p.planned_at, p.attempts, p.error, p.updated_at FROM posts p JOIN channels c ON c.id = p.channel_id WHERE c.provider = \"instagram\" ORDER BY p.id DESC LIMIT 1") as $r) { echo "instagram post: ", $r["status"], " planned ", $r["planned_at"], " attempts ", $r["attempts"], " updated ", $r["updated_at"], " error: ", mb_substr((string) $r["error"], 0, 200), "\n"; }' 2>/dev/null
+          echo "== last publish.log lines"; tail -n 5 storage/logs/publish.log | cut -c1-200
+          echo "== recent php errors mentioning instagram or publish"; grep -iE "instagram|publish" storage/logs/php-error.log | tail -n 5 | sed -E 's/[A-Za-z0-9_-]{30,}/<long>/g; s#/home/[^ ]+#~#g' | cut -c1-220
+          EOF
