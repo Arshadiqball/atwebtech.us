@@ -11,11 +11,13 @@ SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
 
     # One address for search engines: send http:// and www. to https://atwebtech.us (301).
     # Only for this domain, so local development is untouched; certificate renewals stay on plain http.
+    # The server maps requests into public/ first, so the path comes from the original request line.
     RewriteCond %{HTTP_HOST} ^(www\.)?atwebtech\.us$ [NC]
-    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteCond %{REQUEST_URI} !^/(public/)?\.well-known/
     RewriteCond %{HTTPS} off [OR]
     RewriteCond %{HTTP_HOST} ^www\. [NC]
-    RewriteRule ^ https://atwebtech.us%{REQUEST_URI} [R=301,L,NE]
+    RewriteCond %{THE_REQUEST} ^\S+\s(/\S*)
+    RewriteRule ^ https://atwebtech.us%1 [R=301,L,NE]
 
     # Static mini-sites (e.g. /wordglow): serve the folder's index.html.
     RewriteCond %{REQUEST_FILENAME} -d
