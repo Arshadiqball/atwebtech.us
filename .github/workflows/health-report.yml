@@ -1,0 +1,59 @@
+name: Health report (one-off)
+
+# Temporary, read-only launch check. Prints counts and channel types only: no names, emails, ids or
+# tokens, because this repository's Actions logs are public. Removed right after it runs.
+
+on:
+  workflow_dispatch:
+
+env:
+  DEPLOY_HOST: vda2000.is.cc
+  DEPLOY_USER: atwebtec
+  DEPLOY_PATH: domains/atwebtech.us/public_html
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 4
+    steps:
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Report
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "DEPLOY_PATH=$DEPLOY_PATH bash -s" <<'EOF'
+          cd "$DEPLOY_PATH"
+          echo "== now $(date -u +%FT%TZ)  started: $(cat storage/logs/publish.heartbeat 2>/dev/null)  finished: $(cat storage/logs/publish.finished 2>/dev/null)"
+          /usr/local/php82/bin/php -r '
+          require "app/bootstrap.php";
+          $db = Database::connection();
+          $clean = static fn (string $s): string => mb_substr(preg_replace(["#https?://\S+#", "/\d{4,}/", "/[A-Za-z0-9_-]{20,}/"], ["<url>", "<n>", "<id>"], $s), 0, 120);
+          echo "== keys configured: ";
+          foreach (["facebook","instagram","threads","linkedin","youtube","pinterest","tiktok","bluesky","mastodon"] as $p) { echo $p, "=", Channels::connectable($p) ? "yes" : "NO", " "; }
+          echo "linkedin_pages=", Channels::linkedinPagesReady() ? "yes" : "no", "\n";
+          echo "== channels (provider kind | can publish | paused | token expires | health error)\n";
+          foreach ($db->query("SELECT DISTINCT user_id FROM channels")->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+              foreach (Channels::forUser((int) $uid) as $c) {
+                  $exp = $db->prepare("SELECT token_expires_at FROM channels WHERE id = ?"); $exp->execute([$c["id"]]); $e = $exp->fetchColumn();
+                  $err = trim((string) ($c["stats_error"] ?: $c["inbox_error"]));
+                  printf("   %s %s | %s | %s | %s | %s\n", $c["provider"], $c["kind"] ?: "-", $c["can_publish"] ? "yes" : "NO", $c["paused_at"] ? "PAUSED" : "no", $e ?: "-", $err === "" ? "ok" : $clean($err));
+              }
+          }
+          echo "== posts by status: ";
+          foreach ($db->query("SELECT status, COUNT(*) n FROM posts GROUP BY status") as $r) { echo $r["status"], "=", $r["n"], " "; }
+          echo "\n== overdue (scheduled, time passed >10 min): ", $db->query("SELECT COUNT(*) FROM posts WHERE status = \"planned\" AND channel_id IS NOT NULL AND planned_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE")->fetchColumn(), "\n";
+          echo "== failed posts, reasons\n";
+          foreach ($db->query("SELECT c.provider, p.error FROM posts p LEFT JOIN channels c ON c.id = p.channel_id WHERE p.status = \"failed\"") as $r) { echo "   ", $r["provider"] ?? "-", ": ", $clean((string) $r["error"]), "\n"; }
+          echo "== users ", $db->query("SELECT COUNT(*) FROM users")->fetchColumn(), ", disabled ", $db->query("SELECT COUNT(*) FROM users WHERE disabled_at IS NOT NULL")->fetchColumn(), "\n";
+          echo "== mail enabled: ", config("mail.enabled") ? "yes" : "no", ", stripe key: ", (string) Env::get("STRIPE_SECRET_KEY", "") !== "" ? "set" : "missing", ", stripe mode: ", str_starts_with((string) Env::get("STRIPE_SECRET_KEY", ""), "sk_live") || str_starts_with((string) Env::get("STRIPE_SECRET_KEY", ""), "rk_live") ? "live" : "test/none", ", webhook secret: ", (string) Env::get("STRIPE_WEBHOOK_SECRET", "") !== "" ? "set" : "missing", "\n";
+          ' 2>&1 | grep -v i360
+          echo "== php errors in the last 24h (fatal / uncaught), cleaned"
+          awk -v d="$(date -u -d '1 day ago' '+%d-%b-%Y')" 'index($0,d) || index($0,"'"$(date -u +%d-%b-%Y)"'")' storage/logs/php-error.log 2>/dev/null | grep -iE "fatal|uncaught" | sed -E 's/[A-Za-z0-9_-]{24,}/<long>/g; s#/home/[^ ]+#~#g' | cut -c1-200 | tail -n 8
+          echo "== error lines in the last 24h by kind"
+          awk 'index($0,"'"$(date -u +%d-%b-%Y)"'") || index($0,"'"$(date -u -d '1 day ago' +%d-%b-%Y)"'")' storage/logs/php-error.log 2>/dev/null | sed -E 's/^\[[^]]*\] (\[[^]]*\] )?//; s/[0-9]+/N/g' | cut -c1-90 | sort | uniq -c | sort -rn | head -n 12
+          EOF
