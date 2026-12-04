@@ -111,22 +111,24 @@ final class Posting
         $created = self::send('POST', self::base(self::THREADS) . '/' . $userId . '/threads', $fields);
         $creation = (string) ($created['id'] ?? '');
         self::requireId($creation, 'Threads didn’t accept the post.');
-        if ($media !== null) {
-            $status = '';
-            for ($i = 0; $i < 10; $i++) {
-                $check = self::send('GET', self::base(self::THREADS) . '/' . $creation . '?' . http_build_query(['fields' => 'status', 'access_token' => $token]));
-                $status = (string) ($check['status'] ?? '');
-                if (in_array($status, ['FINISHED', 'ERROR', 'EXPIRED', 'PUBLISHED'], true)) {
-                    break;
-                }
-                self::pause(3);
+        // Threads needs a few seconds to prepare every container, text ones included; publishing earlier
+        // fails with "The requested resource does not exist".
+        $status = '';
+        for ($i = 0; $i < 10; $i++) {
+            $check = self::send('GET', self::base(self::THREADS) . '/' . $creation . '?' . http_build_query(['fields' => 'status', 'access_token' => $token]));
+            $status = (string) ($check['status'] ?? '');
+            if (in_array($status, ['FINISHED', 'ERROR', 'EXPIRED', 'PUBLISHED'], true)) {
+                break;
             }
-            if ($status === 'ERROR' || $status === 'EXPIRED') {
-                throw new PublishError('Threads couldn’t use that photo. Attach a JPG or PNG under 8 MB, then retry.');
-            }
-            if ($status !== 'FINISHED') {
-                throw new ChannelApiException('Threads is still processing the photo.', 0);
-            }
+            self::pause(3);
+        }
+        if ($status === 'ERROR' || $status === 'EXPIRED') {
+            throw new PublishError($media !== null
+                ? 'Threads couldn’t use that photo. Attach a JPG or PNG under 8 MB, then retry.'
+                : 'Threads couldn’t prepare this post. Check the text, then retry.');
+        }
+        if ($status !== 'FINISHED' && $status !== 'PUBLISHED') {
+            throw new ChannelApiException('Threads is still processing the post.', 0);
         }
         $published = self::send('POST', self::base(self::THREADS) . '/' . $userId . '/threads_publish', ['access_token' => $token, 'creation_id' => $creation]);
         $id = (string) ($published['id'] ?? '');

@@ -348,7 +348,7 @@ final class Channels
                 'client_id' => config('oauth.pinterest.client_id'),
                 'redirect_uri' => $redirectUri,
                 'response_type' => 'code',
-                'scope' => 'user_accounts:read,boards:read,pins:read,pins:write',
+                'scope' => 'user_accounts:read,boards:read,boards:write,pins:read,pins:write',
                 'state' => $state,
             ], '', '&', PHP_QUERY_RFC3986);
         }
@@ -566,7 +566,7 @@ final class Channels
         }
         $scope = trim((string) ($data['scope'] ?? ''));
         if ($scope === '') {
-            $scope = 'user_accounts:read,boards:read,pins:read,pins:write';
+            $scope = 'user_accounts:read,boards:read,boards:write,pins:read,pins:write';
         }
         return [
             'access_token' => $token,
