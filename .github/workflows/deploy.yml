@@ -67,6 +67,19 @@ jobs:
           \$PHP bin/migrate.php
           EOF
 
+      # The server is also a git checkout. rsync updates the files but not git, so a manual
+      # git pull there would report conflicts. Point git at the deployed commit; files are untouched.
+      - name: Record the deployed commit in the server's git checkout
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" bash -s <<EOF || echo "Skipped: server git not updated"
+          set -e
+          cd "$DEPLOY_PATH"
+          [ -d .git ] || exit 0
+          git fetch --quiet origin main
+          git reset --quiet --mixed ${{ github.sha }}
+          echo "Server git now at \$(git log -1 --format='%h %s')"
+          EOF
+
       - name: Check the site responds
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' https://atwebtech.us/)
