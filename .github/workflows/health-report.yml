@@ -1,0 +1,50 @@
+name: Channel health (one-off)
+
+# Temporary, read-only. Prints channel types and status only: no names, ids or tokens.
+
+on:
+  workflow_dispatch:
+
+env:
+  DEPLOY_HOST: vda2000.is.cc
+  DEPLOY_USER: atwebtec
+  DEPLOY_PATH: domains/atwebtech.us/public_html
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 3
+    steps:
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Report
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "DEPLOY_PATH=$DEPLOY_PATH bash -s" <<'EOF'
+          cd "$DEPLOY_PATH"
+          echo "== now $(date -u +%FT%TZ) publisher started: $(cat storage/logs/publish.heartbeat) finished: $(cat storage/logs/publish.finished)"
+          /usr/local/php82/bin/php -r '
+          require "app/bootstrap.php";
+          $db = Database::connection();
+          $clean = static fn (string $s): string => mb_substr(preg_replace(["#https?://\S+#", "/\d{4,}/", "/[A-Za-z0-9_-]{20,}/"], ["<url>", "<n>", "<id>"], $s), 0, 130);
+          echo "== keys: "; foreach (["facebook","instagram","threads","linkedin","youtube","pinterest","tiktok","bluesky","mastodon"] as $p) { echo $p, "=", Channels::connectable($p) ? "yes" : "NO", " "; } echo "linkedin_pages=", Channels::linkedinPagesReady() ? "yes" : "no", "\n";
+          echo "== channels: provider kind | can publish | paused | scopes | token expires | stats/inbox note\n";
+          foreach ($db->query("SELECT DISTINCT user_id FROM channels")->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+            foreach (Channels::forUser((int) $uid) as $c) {
+              $e = $db->prepare("SELECT token_expires_at, refresh_token IS NOT NULL r FROM channels WHERE id = ?"); $e->execute([$c["id"]]); $x = $e->fetch();
+              printf("   %s %s | %s | %s | %s | %s%s | %s\n", $c["provider"], $c["kind"] ?: "-", $c["can_publish"] ? "yes" : "NO", $c["paused_at"] ? "PAUSED" : "no", $clean((string) $c["scopes"]), $x["token_expires_at"] ?: "-", $x["r"] ? " (refreshable)" : "", $clean((string) ($c["stats_error"] ?: $c["inbox_error"] ?: "ok")));
+            }
+          }
+          echo "== posts last 7 days by network/status\n";
+          foreach ($db->query("SELECT c.provider, p.status, COUNT(*) n FROM posts p JOIN channels c ON c.id = p.channel_id WHERE p.updated_at > UTC_TIMESTAMP() - INTERVAL 7 DAY GROUP BY c.provider, p.status ORDER BY c.provider") as $r) { echo "   ", $r["provider"], " ", $r["status"], ": ", $r["n"], "\n"; }
+          echo "== failed posts\n";
+          foreach ($db->query("SELECT c.provider, p.error FROM posts p JOIN channels c ON c.id = p.channel_id WHERE p.status = \"failed\"") as $r) { echo "   ", $r["provider"], ": ", $clean((string) $r["error"]), "\n"; }
+          echo "== stuck in publishing: ", $db->query("SELECT COUNT(*) FROM posts WHERE status = \"publishing\"")->fetchColumn(), ", overdue planned: ", $db->query("SELECT COUNT(*) FROM posts WHERE status = \"planned\" AND channel_id IS NOT NULL AND planned_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE")->fetchColumn(), "\n";
+          ' 2>&1 | grep -v i360
+          echo "== publish errors in the log since 4 Dec"
+          grep -hE "publish post" storage/logs/php-error.log | grep -E "0[4-9]-Dec-2026|[1-3][0-9]-Dec-2026" | sed -E 's/[A-Za-z0-9_-]{30,}/<long>/g' | cut -c1-220 | tail -n 8
+          EOF
