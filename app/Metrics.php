@@ -429,28 +429,49 @@ final class Metrics
     {
         $m = [];
         if ($video && !str_contains($id, '_')) {
-            $data = self::get(self::GRAPH . '/' . rawurlencode($id) . '?' . http_build_query(['fields' => 'likes.summary(true).limit(0),comments.summary(true).limit(0)', 'access_token' => $token]), null, true);
+            $data = self::get(self::GRAPH . '/' . rawurlencode($id) . '?' . http_build_query(['fields' => 'likes.summary(true).limit(0)', 'access_token' => $token]), null, true);
             $m['reactions'] = $data['likes']['summary']['total_count'] ?? null;
-            $m['comments'] = $data['comments']['summary']['total_count'] ?? null;
-            $ins = self::graphInsights(self::GRAPH . '/' . rawurlencode($id) . '/video_insights', $token, ['total_video_views', 'total_video_views_unique', 'total_video_view_total_time', 'total_video_impressions']);
+            try {
+                $c = self::get(self::GRAPH . '/' . rawurlencode($id) . '?' . http_build_query(['fields' => 'comments.summary(true).limit(0)', 'access_token' => $token]), null, true);
+                $m['comments'] = $c['comments']['summary']['total_count'] ?? null;
+            } catch (MetricsPermission) {
+                $m['comments'] = null;
+            }
+            try {
+                $ins = self::graphInsights(self::GRAPH . '/' . rawurlencode($id) . '/video_insights', $token, ['total_video_views', 'total_video_views_unique', 'total_video_view_total_time', 'total_video_impressions']);
+            } catch (MetricsPermission) {
+                $ins = [];
+            }
             $m['video_views'] = $ins['total_video_views'] ?? null;
             $m['unique_viewers'] = $ins['total_video_views_unique'] ?? null;
             $m['watch_seconds'] = isset($ins['total_video_view_total_time']) ? (int) round($ins['total_video_view_total_time'] / 1000) : null;
             $m['impressions'] = $ins['total_video_impressions'] ?? null;
             return $m;
         }
-        $data = self::get(self::GRAPH . '/' . rawurlencode($id) . '?' . http_build_query(['fields' => 'reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares', 'access_token' => $token]), null, true);
+        // Each figure needs a different Page permission, so read them separately and keep what is allowed:
+        // reactions and shares (pages_read_engagement), comments (pages_read_user_content), views (read_insights).
+        $base = self::GRAPH . '/' . rawurlencode($id);
+        $data = self::get($base . '?' . http_build_query(['fields' => 'reactions.summary(total_count).limit(0),shares', 'access_token' => $token]), null, true);
         $m['reactions'] = $data['reactions']['summary']['total_count'] ?? null;
-        $m['comments'] = $data['comments']['summary']['total_count'] ?? null;
         $m['shares'] = isset($data['reactions']) ? (int) ($data['shares']['count'] ?? 0) : null;
-        $ins = self::graphInsights(self::GRAPH . '/' . rawurlencode($id) . '/insights', $token, ['post_media_view', 'post_total_media_view_unique']);
-        if (!$ins) {
-            $ins = self::graphInsights(self::GRAPH . '/' . rawurlencode($id) . '/insights', $token, ['post_impressions', 'post_impressions_unique']);
-            $m['impressions'] = $ins['post_impressions'] ?? null;
-            $m['reach'] = $ins['post_impressions_unique'] ?? null;
-        } else {
-            $m['impressions'] = $ins['post_media_view'] ?? null;
-            $m['reach'] = $ins['post_total_media_view_unique'] ?? null;
+        try {
+            $comments = self::get($base . '?' . http_build_query(['fields' => 'comments.summary(total_count).limit(0)', 'access_token' => $token]), null, true);
+            $m['comments'] = $comments['comments']['summary']['total_count'] ?? null;
+        } catch (MetricsPermission) {
+            $m['comments'] = null;
+        }
+        try {
+            $ins = self::graphInsights($base . '/insights', $token, ['post_media_view', 'post_total_media_view_unique']);
+            if (!$ins) {
+                $ins = self::graphInsights($base . '/insights', $token, ['post_impressions', 'post_impressions_unique']);
+                $m['impressions'] = $ins['post_impressions'] ?? null;
+                $m['reach'] = $ins['post_impressions_unique'] ?? null;
+            } else {
+                $m['impressions'] = $ins['post_media_view'] ?? null;
+                $m['reach'] = $ins['post_total_media_view_unique'] ?? null;
+            }
+        } catch (MetricsPermission) {
+            $m['impressions'] = $m['reach'] = null;
         }
         return $m;
     }

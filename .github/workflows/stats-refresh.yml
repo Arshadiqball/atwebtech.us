@@ -1,0 +1,33 @@
+name: Refresh Facebook stats (one-off)
+
+# Temporary: marks Facebook Page channels as due for a stats check, so the every-minute publisher
+# re-reads them with the new code. Prints counts only. Removed right after it runs.
+
+on:
+  workflow_dispatch:
+
+env:
+  DEPLOY_HOST: vda2000.is.cc
+  DEPLOY_USER: atwebtec
+  DEPLOY_PATH: domains/atwebtech.us/public_html
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Mark due, wait for the cron, report
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "DEPLOY_PATH=$DEPLOY_PATH bash -s" <<'EOF'
+          cd "$DEPLOY_PATH"
+          /usr/local/php82/bin/php -r 'require "app/bootstrap.php"; echo "marked ", Database::connection()->exec("UPDATE channels SET stats_checked_at = NULL WHERE provider = \"facebook\""), " Facebook channel(s)\n";' 2>/dev/null
+          sleep 150
+          /usr/local/php82/bin/php -r 'require "app/bootstrap.php"; foreach (Database::connection()->query("SELECT stats_checked_at, stats_error FROM channels WHERE provider = \"facebook\"") as $r) { echo "checked ", $r["stats_checked_at"] ?? "not yet", " | error: ", $r["stats_error"] ?? "none", "\n"; }' 2>/dev/null
+          EOF
